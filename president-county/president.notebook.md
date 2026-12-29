@@ -3,7 +3,7 @@ title = "US presidential elections by county"
 run = "local"
 +++
 
-# Presidential results by county, 2016–2024
+# Presidential results by county, 2000–2024
 
 The counts come from [MIT Election Data and Science Lab](https://doi.org/10.7910/DVN/VOQCHQ), Harvard Dataverse V20, CC0. This notebook reads the [Election Data](https://electiondata.dev) copy, version `2026-10-26.a942e8daa5`.
 
@@ -15,14 +15,13 @@ The counts come from [MIT Election Data and Science Lab](https://doi.org/10.7910
 
 ## Votes by reporting unit
 
-The source has one row per candidate. Keep the Democratic and Republican votes and the reported total. Everyone else is **other**. IDs stay as text to preserve leading zeros.
+The source has one row per party. Keep the Democratic and Republican votes and the reported total. Everyone else is **other**. IDs stay as text to preserve leading zeros.
 
 ```python id="counts" inputs=["source"]
 import pandas as pd
 
 rows = pd.read_csv(inputs["source"], dtype=str)
-rows = rows[rows["year"].isin(["2016", "2020", "2024"])]
-unit = ["year", "unit_id"]
+unit = ["year", "state_po", "unit_id"]
 
 assert (rows.groupby(unit)["totalvotes"].nunique(dropna=False) == 1).all()
 totals = rows.groupby(unit)["totalvotes"].first()
@@ -34,26 +33,33 @@ votes = votes.rename(columns={"DEMOCRAT": "dem", "REPUBLICAN": "rep"})
 votes = votes.join(totals.rename("total"), how="right")
 
 assert votes.notna().all().all()
-output(votes.astype("int64").reset_index())
+output(votes.astype("int64").reset_index().rename(columns={"state_po": "state"}))
 ```
+
+**New York is wrong for 2012 and probably 2004.** The source counts some votes for the major-party candidates on minor-party ballot lines as **other**. In 2012 this leaves Barack Obama about 162,000 votes short and Mitt Romney about 267,000 short, compared with an earlier MEDSL release. In 2004, **other** is also unusually high at 5.5% of the state's vote. This notebook keeps the source's numbers.
 
 ## Match the 2024 map
 
-Three changes line the counts up with the [2024 reporting units](https://votermodels.com/p/USCounty2024).
+These changes line the counts up with the [2024 reporting units](https://votermodels.com/p/USCounty2024).
 
 - Kansas City, Missouri reports separately from the rest of Jackson County. Add it to Jackson (`29095`).
+- Shannon County, South Dakota is now Oglala Lakota (`46102`).
+- Bedford, Virginia was an independent city until 2013. Add it to Bedford County (`51019`).
 - Alaska reports by state House district. Only 2024 uses the districts on this map.
-- Rows without a matching unit drop out. These include Connecticut's former counties, earlier Alaska districts and ballots reported statewide. **Don't sum these tables for national totals.**
+- Rows without a matching unit drop out. These include Connecticut's former counties, earlier Alaska districts and ballots reported statewide. **Don't sum these tables for national totals.** Use **states** below.
+
+Broomfield, Colorado became a county in 2001, so 2000 has no row for it. Its land came from Adams, Boulder, Jefferson and Weld. Take care when comparing those four with later years.
 
 Margin is Democratic minus Republican votes, divided by the total.
 
-```python id="returns" inputs=["counts","units"] outputs=["y2016","y2020","y2024"]
+```python id="returns" inputs=["counts","units"] outputs=["y2000","y2004","y2008","y2012","y2016","y2020","y2024"]
 counts = inputs["counts"].to_pandas()
 units = inputs["units"].to_pandas()[["id"]]
+expected = {"2000": 3103, "2024": 3144}
 
-for year in ("2016", "2020", "2024"):
+for year in ("2000", "2004", "2008", "2012", "2016", "2020", "2024"):
     votes = counts[counts["year"] == year].copy()
-    votes["id"] = votes["unit_id"].replace("MO-KANSAS-CITY", "29095")
+    votes["id"] = votes["unit_id"].replace({"MO-KANSAS-CITY": "29095", "46113": "46102", "51515": "51019"})
     if year == "2024":
         votes["id"] = votes["id"].str.replace("AK-DISTRICT-", "02-HD")
     votes = votes.groupby("id", as_index=False)[["dem", "rep", "total"]].sum()
@@ -64,6 +70,19 @@ for year in ("2016", "2020", "2024"):
     table["margin"] = (table["dem"] - table["rep"]) / table["total"].where(table["total"] > 0)
 
     assert (table["other"] >= 0).all()
-    assert len(table) == (3144 if year == "2024" else 3104)
+    assert len(table) == expected.get(year, 3104)
     output(table[["id", "dem", "rep", "other", "total", "margin"]], "y" + year)
+```
+
+## State totals
+
+These include every reported vote, even those that don't fit the county map.
+
+```python id="states" inputs=["counts"]
+votes = inputs["counts"].to_pandas()
+table = votes.groupby(["year", "state"], as_index=False)[["dem", "rep", "total"]].sum()
+table["other"] = table["total"] - table["dem"] - table["rep"]
+table["margin"] = (table["dem"] - table["rep"]) / table["total"]
+assert (table.groupby("year").size() == 51).all()
+output(table[["year", "state", "dem", "rep", "other", "total", "margin"]])
 ```
