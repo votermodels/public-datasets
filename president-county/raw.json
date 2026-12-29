@@ -1,9 +1,0 @@
-{
-  "county-president.csv": {
-    "url": "https://api.electiondata.dev/v1/county-president@2026-10-26.a942e8daa5/download/county-president.csv",
-    "sha256": "57185c4be209d8832a46a3bbcc13187669bfd0452da8c4502ab3be5cac6a293d",
-    "bytes": 9128515,
-    "license": "CC0-1.0",
-    "retrieved": "2026-12-28"
-  }
-}

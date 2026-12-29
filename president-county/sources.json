@@ -1,0 +1,5 @@
+[
+  {"name": "county-president.csv", "url": "https://api.electiondata.dev/v1/county-president@2026-10-26.a942e8daa5/download/county-president.csv", "sha256": "57185c4be209d8832a46a3bbcc13187669bfd0452da8c4502ab3be5cac6a293d", "kind": "file"},
+  {"name": "ny2004.html", "url": "https://en.wikipedia.org/w/index.php?oldid=1382517321", "sha256": "c9a22adc34074d26046252dfb4ab88a09fbc41aecc1e059b9f69bc8d416108bd", "kind": "table"},
+  {"name": "ny2012.html", "url": "https://en.wikipedia.org/w/index.php?oldid=1388575822", "sha256": "b8e18d594bc52f7287888b776709fde6e0d4c8e4e7c950f1229af9844b17293a", "kind": "table"}
+]

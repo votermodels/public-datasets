@@ -5,22 +5,31 @@ run = "local"
 
 # Presidential results by county, 2000–2024
 
-The counts come from [MIT Election Data and Science Lab](https://doi.org/10.7910/DVN/VOQCHQ), Harvard Dataverse V20, CC0. This notebook reads the [Election Data](https://electiondata.dev) copy, version `2026-10-26.a942e8daa5`.
+The counts come from [MIT Election Data and Science Lab](https://doi.org/10.7910/DVN/VOQCHQ), Harvard Dataverse V20, CC0, with corrections for New York. This notebook reads the [Election Data](https://electiondata.dev) copy, version `2026-10-26.a942e8daa5`.
 
-```input id="source" ref="raw/county-president.csv"
+```input id="sources" ref="local/sources.json"
 ```
 
 ```input id="units" ref="datasets/USCounty2024@1"
+```
+
+Download each file once and check that it still matches the version we reviewed.
+
+```python id="files" src="./download.py" inputs=["sources"]
 ```
 
 ## Votes by reporting unit
 
 The source has one row per party. Keep the Democratic and Republican votes and the reported total. Everyone else is **other**. IDs stay as text to preserve leading zeros.
 
-```python id="counts" inputs=["source"]
+```python id="counts" inputs=["files","units"]
+import json
+from pathlib import Path
 import pandas as pd
 
-rows = pd.read_csv(inputs["source"], dtype=str)
+paths = {f["name"]: Path.home() / ".cache/models/raw" / f["sha256"] / f["name"]
+         for f in inputs["files"].to_pylist()}
+rows = pd.read_csv(paths["county-president.csv"], dtype=str)
 unit = ["year", "state_po", "unit_id"]
 
 assert (rows.groupby(unit)["totalvotes"].nunique(dropna=False) == 1).all()
@@ -33,10 +42,22 @@ votes = votes.rename(columns={"DEMOCRAT": "dem", "REPUBLICAN": "rep"})
 votes = votes.join(totals.rename("total"), how="right")
 
 assert votes.notna().all().all()
+votes = votes.astype("int64")
+
+# Replace New York for 2004 and 2012, as explained below.
+new_york = {u["name"].removesuffix(" County"): u["id"] for u in inputs["units"].to_pylist() if u["parent"] == "36"}
+certified = {2004: (4314280, 2962567, 7391954), 2012: (4485877, 2490496, 7081536)}
+for year, expected in certified.items():
+    table = json.loads(paths[f"ny{year}.html"].read_text())[2:]
+    counts = {new_york[row[0]]: [int(row[i].replace(",", "")) for i in (1, 3, -1)] for row in table if row[0] in new_york}
+    assert len(counts) == 62 and tuple(sum(c) for c in zip(*counts.values())) == expected
+    for unit, (dem, rep, total) in counts.items():
+        votes.loc[(str(year), "NY", unit), ["dem", "rep", "total"]] = dem, rep, total
+
 output(votes.astype("int64").reset_index().rename(columns={"state_po": "state"}))
 ```
 
-**New York is wrong for 2012 and probably 2004.** The source counts some votes for the major-party candidates on minor-party ballot lines as **other**. In 2012 this leaves Barack Obama about 162,000 votes short and Mitt Romney about 267,000 short, compared with an earlier MEDSL release. In 2004, **other** is also unusually high at 5.5% of the state's vote. This notebook keeps the source's numbers.
+**New York in 2004 and 2012 comes from a different source.** New Yorkers can vote for a candidate on several party lines. For those two years, MEDSL counts the major candidates' votes on minor-party lines as **other**. In 2012 that takes about 162,000 votes from Barack Obama and 267,000 from Mitt Romney. The county tables on Wikipedia ([2004](https://en.wikipedia.org/w/index.php?oldid=1382517321), [2012](https://en.wikipedia.org/w/index.php?oldid=1388575822)) credit every line to the candidate and add up to the statewide results. Those rows are [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Everything else is CC0.
 
 ## Match the 2024 map
 
