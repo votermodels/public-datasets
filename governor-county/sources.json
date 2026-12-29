@@ -55,5 +55,6 @@
   {"name": "governorMissouri2024.html", "url": "https://en.wikipedia.org/w/index.php?oldid=1388293893", "sha256": "4fdbd35efc06ab2d629275646c7919f2635dff4a382848a1cadfbd512bde39fc", "kind": "table"},
   {"name": "governorNevada2022.html", "url": "https://en.wikipedia.org/w/index.php?oldid=1384498953", "sha256": "83c39fad2fe03d3a99a3813621c1b49869fb7e229fb27d9f3b9549fcd64a138f", "kind": "table"},
   {"name": "governorNew_York2022.html", "url": "https://en.wikipedia.org/w/index.php?oldid=1391939577", "sha256": "12d10255d50ec25cf0626a8e6d768fadfea01cfbb393ff3f8c328be21edd4ad8", "kind": "table"},
-  {"name": "governorNorth_Dakota2024.html", "url": "https://en.wikipedia.org/w/index.php?oldid=1390349514", "sha256": "e192e45c26747b4c70431c1ed0d6f0beffb2662921ee8f63763a95666fcf5cf8", "kind": "table"}
+  {"name": "governorNorth_Dakota2024.html", "url": "https://en.wikipedia.org/w/index.php?oldid=1390349514", "sha256": "e192e45c26747b4c70431c1ed0d6f0beffb2662921ee8f63763a95666fcf5cf8", "kind": "table"},
+  {"name": "kansas-city-2016.csv", "url": "https://raw.githubusercontent.com/openelections/openelections-data-mo/d0346bac8f9568d7c16a9fa257e5f96389e53b19/2016/20161108__mo__general__county.csv", "sha256": "2003eab50edb961c6a5ca5052e785a04f548da0283a8a48e63f6f159296471ca", "kind": "file"}
 ]

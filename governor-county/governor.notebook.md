@@ -167,6 +167,17 @@ def read(file):
     return pd.read_csv(kept, dtype=str, keep_default_na=False, usecols=columns)
 
 
+def nominees(rows):
+    """Credit every ballot line to the candidate's major party. New York lists the same
+    person under several parties, and some counties label the parties differently."""
+    named = ~rows["candidate"].str.contains("write|scatter|other|blank", case=False)
+    major = rows[named & rows["party"].isin(["dem", "rep"])]
+    major = major.groupby(["contest", "candidate", "party"])["votes"].sum().sort_values().reset_index()
+    major = major.drop_duplicates(["contest", "candidate"], keep="last").set_index(["contest", "candidate"])["party"]
+    found = major.reindex(pd.MultiIndex.from_frame(rows[["contest", "candidate"]])).to_numpy()
+    return pd.Series(found, rows.index).fillna(rows["party"])
+
+
 tables = []
 for file in sorted(name for name in paths if name.endswith(".zip")):
     state, year = file[:2].upper(), file[2:6]
@@ -187,6 +198,7 @@ for file in sorted(name for name in paths if name.endswith(".zip")):
         "MICHELLE LUJAN GRISHAM": "dem", "MARK V RONCHETTI": "rep",
     }).fillna(rows["party"])
     rows["votes"] = rows["votes"].astype(float)
+    rows["party"] = nominees(rows)
     assert len(rows) and (rows["votes"] >= 0).all() and (rows["votes"] % 1 == 0).all()
 
     # Some precincts list both a total and its parts, such as early and mail votes. Use the total.
@@ -200,13 +212,20 @@ result = pd.concat(tables)
 output(result.astype({"votes": "int64"}))
 ```
 
+## Kansas City
+
+Kansas City, Missouri counts its own votes, separately from the rest of Jackson County. The 2016 file omits them, so add them back.
+
+```python id="kansas_city" src="./kansas_city.py" inputs=["files"]
+```
+
 ## Results
 
 - **mapped** rows match the [2024 reporting units](https://votermodels.com/p/USCounty2024).
 - **historical** rows use Connecticut's former counties or Alaska's earlier House districts.
 - **separate** rows aren't tied to a place on the map, such as Alaska's overseas ballots.
 
-```python id="returns" inputs=["units","bulk","states","precincts"]
+```python id="returns" inputs=["units","bulk","states","precincts","kansas_city"]
 import pandas as pd
 
 names = {u["id"]: u["name"] for u in inputs["units"].to_pylist()}
@@ -216,7 +235,7 @@ names |= {f"HD{i:02}": f"House district {i}" for i in range(1, 41)}
 modern = set(inputs["units"]["id"].to_pylist())
 SEPARATE = {"HD99", "STATE FLOATING"}
 
-lines = pd.concat([inputs[name].to_pandas() for name in ["bulk", "states", "precincts"]])
+lines = pd.concat([inputs[name].to_pandas() for name in ["bulk", "states", "precincts", "kansas_city"]])
 lines["unit"] = lines["unit"].replace("46113", "46102")  # Shannon County became Oglala Lakota
 votes = lines.pivot_table(index=["contest", "unit"], columns="party", values="votes", aggfunc="sum", fill_value=0)
 votes = votes.astype("int64").reset_index()
@@ -244,11 +263,11 @@ output(votes[columns].sort_values(["year", "contest", "unit"]))
 
 There is no nationwide file to check governor totals against yet.
 
-```python id="coverage" inputs=["files","returns","bulk","states","precincts"]
+```python id="coverage" inputs=["files","returns","bulk","states","precincts","kansas_city"]
 import pandas as pd
 
 votes = inputs["returns"].to_pandas()
-lines = pd.concat([inputs[name].to_pandas() for name in ["bulk", "states", "precincts"]])
+lines = pd.concat([inputs[name].to_pandas() for name in ["bulk", "states", "precincts", "kansas_city"]])
 table = votes.groupby("contest").agg(year=("year", "first"), state=("state", "first"),
                                      units=("unit", "size"), counted=("total", "sum"))
 urls = {f["name"]: f["url"] for f in inputs["files"].to_pylist()}
