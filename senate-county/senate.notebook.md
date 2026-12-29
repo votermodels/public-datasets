@@ -31,10 +31,23 @@ rows = pd.read_csv(paths["us_county_results_long.csv"], dtype=str, keep_default_
 rows = rows[(rows["office"] == "senate") & (rows["year"] >= "2016") & (rows["stage"] != "runoff")]
 # These are incomplete here. The files below replace them.
 rows = rows[~(rows["year"] + rows["state_po"]).isin(["2016NH", "2018DE", "2022AR", "2022ID"])]
-output(pd.DataFrame({"contest": "senate-" + rows["year"] + "-" + rows["state_po"].str.lower(),
-                     "unit": rows["county_fips"],
-                     "party": rows["party_group"].map({"DEM": "dem", "REP": "rep"}).fillna("other"),
-                     "votes": rows["votes"].astype("int64"), "source": "us_county_results_long.csv"}))
+def nominees(rows):
+    """Credit every ballot line to the candidate's major party. New York lists the same
+    person under several parties, and some counties label the parties differently."""
+    named = ~rows["candidate"].str.contains("write|scatter|other|blank", case=False)
+    major = rows[named & rows["party"].isin(["dem", "rep"])]
+    major = major.groupby(["contest", "candidate", "party"])["votes"].sum().sort_values().reset_index()
+    major = major.drop_duplicates(["contest", "candidate"], keep="last").set_index(["contest", "candidate"])["party"]
+    found = major.reindex(pd.MultiIndex.from_frame(rows[["contest", "candidate"]])).to_numpy()
+    return pd.Series(found, rows.index).fillna(rows["party"])
+
+
+lines = pd.DataFrame({"contest": "senate-" + rows["year"] + "-" + rows["state_po"].str.lower(),
+                      "unit": rows["county_fips"], "candidate": rows["candidate"],
+                      "party": rows["party_group"].map({"DEM": "dem", "REP": "rep"}).fillna("other"),
+                      "votes": rows["votes"].astype("int64"), "source": "us_county_results_long.csv"})
+lines["party"] = nominees(lines)
+output(lines.drop(columns="candidate"))
 ```
 
 ## State files and county tables
@@ -150,6 +163,7 @@ output(pd.DataFrame(lines))
 ```python id="precincts" inputs=["files"]
 import csv
 import io
+import re
 import zipfile
 import pandas as pd
 from pathlib import Path
@@ -173,8 +187,19 @@ def read(file):
     return pd.read_csv(kept, dtype=str, keep_default_na=False, usecols=columns)
 
 
+def nominees(rows):
+    """Credit every ballot line to the candidate's major party. New York lists the same
+    person under several parties, and some counties label the parties differently."""
+    named = ~rows["candidate"].str.contains("write|scatter|other|blank", case=False)
+    major = rows[named & rows["party"].isin(["dem", "rep"])]
+    major = major.groupby(["contest", "candidate", "party"])["votes"].sum().sort_values().reset_index()
+    major = major.drop_duplicates(["contest", "candidate"], keep="last").set_index(["contest", "candidate"])["party"]
+    found = major.reindex(pd.MultiIndex.from_frame(rows[["contest", "candidate"]])).to_numpy()
+    return pd.Series(found, rows.index).fillna(rows["party"])
+
+
 tables = []
-for file in sorted(name for name in paths if name.endswith(".zip")):
+for file in sorted(name for name in paths if re.fullmatch(r"[a-z]{2}\d{4}\.zip", name)):
     state, year = file[:2].upper(), file[2:6]
     rows = read(file)
     rows = rows[(rows["stage"] == "GEN") & rows["office"].str.startswith("US SENATE")]
@@ -191,6 +216,7 @@ for file in sorted(name for name in paths if name.endswith(".zip")):
         rows["unit"] = rows["unit"].mask(rows["county_name"] == "STATE FLOATING", "STATE FLOATING")
     rows["party"] = rows["party_simplified"].map({"DEMOCRAT": "dem", "REPUBLICAN": "rep"}).fillna("other")
     rows["votes"] = rows["votes"].astype(float)
+    rows["party"] = nominees(rows)
     assert len(rows) and (rows["votes"] >= 0).all() and (rows["votes"] % 1 == 0).all()
 
     # Some precincts list both a total and its parts, such as early and mail votes. Use the total.
@@ -204,6 +230,30 @@ result = pd.concat(tables)
 output(result.astype({"votes": "int64"}))
 ```
 
+## Kansas City
+
+Kansas City, Missouri counts its own votes, separately from the rest of Jackson County. The national file omits them, so add them back.
+
+```python id="kansas_city" src="./kansas_city.py" inputs=["files"]
+```
+
+## Better county files
+
+Some contests in the national file miss a county, precincts or write-ins. [OpenElections](https://openelections.net) has county votes that add up to the independent totals for the contests in `replacements.json`. Use those instead. The block stops if Democratic, Republican and other votes don't all match.
+
+```input id="replacements" ref="local/replacements.json"
+```
+
+```python id="better" src="./replacements.py" inputs=["files","units","replacements"]
+```
+
+## Official counts
+
+Use Nebraska's official 2020 canvass, which includes write-ins.
+
+```python id="official" src="./official.py" inputs=["files","units"]
+```
+
 ## Results
 
 - **mapped** rows match the [2024 reporting units](https://votermodels.com/p/USCounty2024).
@@ -212,7 +262,7 @@ output(result.astype({"votes": "int64"}))
 
 Special elections have **special** in the seat column.
 
-```python id="returns" inputs=["units","bulk","states","precincts"]
+```python id="returns" inputs=["units","bulk","states","precincts","better","kansas_city","official"]
 import pandas as pd
 
 names = {u["id"]: u["name"] for u in inputs["units"].to_pylist()}
@@ -220,9 +270,14 @@ old_counties = ["Fairfield", "Hartford", "Litchfield", "Middlesex", "New Haven",
 names |= {f"09{2 * i + 1:03}": name + " County" for i, name in enumerate(old_counties)}
 names |= {f"HD{i:02}": f"House district {i}" for i in range(1, 41)}
 modern = set(inputs["units"]["id"].to_pylist())
-SEPARATE = {"HD99"}
+SEPARATE = {"HD99", "Federal"}
 
 lines = pd.concat([inputs[name].to_pandas() for name in ["bulk", "states", "precincts"]])
+better = inputs["better"].to_pandas()
+lines = pd.concat([lines[~lines["contest"].isin(better["contest"])], better, inputs["kansas_city"].to_pandas()])
+official = inputs["official"].to_pandas()
+replaced = pd.MultiIndex.from_frame(lines[["contest", "unit"]]).isin(pd.MultiIndex.from_frame(official[["contest", "unit"]]))
+lines = pd.concat([lines[~replaced], official])
 lines["unit"] = lines["unit"].replace("46113", "46102")  # Shannon County became Oglala Lakota
 votes = lines.pivot_table(index=["contest", "unit"], columns="party", values="votes", aggfunc="sum", fill_value=0)
 votes = votes.astype("int64").reset_index()
@@ -250,7 +305,7 @@ output(votes[columns].sort_values(["year", "contest", "unit"]))
 
 Compare each contest with [MIT Election Lab's state totals](https://electiondata.dev/datasets/senate-results/). Two contests have no comparison. A difference means the contest needs review.
 
-```python id="coverage" inputs=["files","returns","bulk","states","precincts"]
+```python id="coverage" inputs=["files","returns","bulk","states","precincts","better","kansas_city","official"]
 import pandas as pd
 from pathlib import Path
 
@@ -259,6 +314,11 @@ paths = {f["name"]: Path.home() / ".cache/models/raw" / f["sha256"] / f["name"]
 
 votes = inputs["returns"].to_pandas()
 lines = pd.concat([inputs[name].to_pandas() for name in ["bulk", "states", "precincts"]])
+better = inputs["better"].to_pandas()
+lines = pd.concat([lines[~lines["contest"].isin(better["contest"])], better, inputs["kansas_city"].to_pandas()])
+official = inputs["official"].to_pandas()
+replaced = pd.MultiIndex.from_frame(lines[["contest", "unit"]]).isin(pd.MultiIndex.from_frame(official[["contest", "unit"]]))
+lines = pd.concat([lines[~replaced], official])
 table = votes.groupby("contest").agg(year=("year", "first"), state=("state", "first"),
                                      units=("unit", "size"), counted=("total", "sum"))
 urls = {f["name"]: f["url"] for f in inputs["files"].to_pylist()}
@@ -274,5 +334,15 @@ totals = pd.to_numeric(reference["candidatevotes"]).fillna(0).astype("int64").gr
 
 table["reference"] = totals.reindex(table.index).astype("Int64")
 table["difference"] = table["counted"].astype("Int64") - table["reference"]
+
+# Why the count differs from the reference by more than 1%.
+notes = {
+    "reference adds runoff votes": ["senate-2016-la"],
+    "reference is the runoff": ["senate-2018-ms-special"],
+    "reference looks too low": ["senate-2022-mo"],
+}
+table["note"] = pd.Series({contest: note for note, contests in notes.items() for contest in contests})
+large = table["difference"].abs() / table["reference"] > 0.01
+assert table.loc[large.fillna(False), "note"].notna().all()
 output(table.reset_index())
 ```

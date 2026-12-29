@@ -1,0 +1,19 @@
+[
+  {"contest": "senate-2016-al", "file": "oe-20161108__al__general.csv", "tolerance": 0},
+  {"contest": "senate-2016-ar", "file": "oe-20161108__ar__general__precinct.csv", "tolerance": 0},
+  {"contest": "senate-2016-ca", "file": "oe-20161108__ca__general.csv", "tolerance": 0},
+  {"contest": "senate-2016-id", "file": "oe-20161108__id__general__county.csv", "tolerance": 0},
+  {"contest": "senate-2016-il", "file": "oe-20161108__il__general__county.csv", "tolerance": 0},
+  {"contest": "senate-2016-ky", "file": "oe-20161108__ky__general__county.csv", "tolerance": 0},
+  {"contest": "senate-2016-or", "file": "oe-20161108__or__general.csv", "tolerance": 0},
+  {"contest": "senate-2016-sc", "file": "oe-20161108__sc__general__precinct.csv", "tolerance": 0},
+  {"contest": "senate-2016-sd", "file": "oe-20161108__sd__general__county.csv", "tolerance": 0},
+  {"contest": "senate-2016-wa", "file": "oe-20161108__wa__general__county.csv", "tolerance": 0},
+  {"contest": "senate-2018-nj", "file": "oe-20181106__nj__general__county.csv", "tolerance": 0},
+  {"contest": "senate-2018-tx", "file": "oe-20181106__tx__general__county.csv", "tolerance": 0},
+  {"contest": "senate-2018-ut", "file": "oe-20181106__ut__general__county.csv", "tolerance": 0},
+  {"contest": "senate-2018-wa", "file": "oe-20181106__wa__general__county.csv", "tolerance": 0},
+  {"contest": "senate-2022-pa", "file": "oe-20221108__pa__general__county.csv", "tolerance": 0},
+  {"contest": "senate-2022-sc", "file": "oe-20221108__sc__general__precinct.csv", "tolerance": 0},
+  {"contest": "senate-2024-nm", "file": "oe-20241105__nm__general__county.csv", "tolerance": 0}
+]

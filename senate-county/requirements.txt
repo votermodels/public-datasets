@@ -1,3 +1,4 @@
 beautifulsoup4==4.14.3
 openpyxl==3.1.5
 certifi
+pypdf==6.0.0
